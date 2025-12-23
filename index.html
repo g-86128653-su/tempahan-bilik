@@ -1,374 +1,121 @@
 <!DOCTYPE html>
 <html lang="ms">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sistem Tempahan Bilik PAK21 & Makmal Komputer</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/lucide/0.263.1/lucide.min.js"></script>
-    <!-- Firebase SDK -->
-    <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, collection, addDoc, onSnapshot, query, doc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sistem Tempahan Bilik PAK21 & Makmal Komputer</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lucide/0.263.1/lucide.min.js"></script>
 
-        // Firebase Configuration
-        const firebaseConfig = JSON.parse(__firebase_config);
-        const app = initializeApp(firebaseConfig);
-        const auth = getAuth(app);
-        const db = getFirestore(app);
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'booking-system-123';
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import { getFirestore, collection, addDoc, onSnapshot, doc, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-        // KONFIGURASI GOOGLE APPS SCRIPT
-        const SCRIPT_URL = "https://script.google.com/macros/s/AKfycby5PN0IE7hqUgyqcfRvGBbgEOC4C_cG9nd_iz78uaKktKLy9M9P1cKh-kMsEadDJHDB/exec"; 
+// 🔹 Dummy Firebase Config (supaya UI keluar)
+const firebaseConfig = {
+  apiKey: "dummy",
+  authDomain: "dummy.firebaseapp.com",
+  projectId: "dummy",
+  storageBucket: "dummy.appspot.com",
+  messagingSenderId: "000000000000",
+  appId: "1:000000000000:web:dummy"
+};
+const appId = "booking-system-123";
 
-        // State Management
-        let user = null;
-        let bookings = [];
-        
-        // GMT+8 Date Setup
-        const getMYDate = () => {
-            const now = new Date();
-            const myTime = new Date(now.getTime() + (8 * 60 * 60 * 1000));
-            return now.toISOString().split('T')[0];
-        };
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
 
-        let selectedDate = getMYDate();
-        let selectedRoom = "Bilik PAK21";
-        let view = "client"; 
-        let unsubscribeBookings = null;
+// 🔹 Google Sheet Webhook URL (gantikan dengan URL Web App cikgu)
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz_wH8vB_e_h5-GAhOmkrkZaX2boZnP53iAeUcVZInW3NEpZFCIvCfVGghePNN23m1Ryw/exec";
 
-        // TOTAL SLOTS IN A DAY (7:30 AM to 10:00 PM = 29 slots)
-        const TOTAL_DAILY_SLOTS = 30; 
+let user = null;
+let bookings = [];
+let selectedDate = new Date().toISOString().split("T")[0];
+let selectedRoom = "Bilik PAK21";
+let view = "client";
 
-        const initAuth = async () => {
-            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                await signInWithCustomToken(auth, __initial_auth_token);
-            } else {
-                await signInAnonymously(auth);
-            }
-        };
+onAuthStateChanged(auth, (userData) => { user = userData; renderUI(); });
 
-        onAuthStateChanged(auth, (userData) => {
-            user = userData;
-            if (user) {
-                setupRealtimeListener();
-            }
-        });
+window.renderUI = () => {
+  const root = document.getElementById("root");
+  if (!root) return;
+  root.className = "min-h-screen bg-gray-50 p-4 md:p-8 font-sans";
 
-        const setupRealtimeListener = () => {
-            if (unsubscribeBookings) unsubscribeBookings();
-            const q = collection(db, 'artifacts', appId, 'public', 'data', 'bookings');
-            unsubscribeBookings = onSnapshot(q, (snapshot) => {
-                bookings = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-                renderUI();
-            }, (error) => {
-                console.error("Firestore error:", error);
-            });
-        };
+  root.innerHTML = `
+    <div class="max-w-4xl mx-auto bg-white rounded-2xl shadow-xl p-6 text-center">
+      <h1 class="text-2xl font-bold text-blue-600 mb-4">Sistem Tempahan Bilik PAK21 & Makmal Komputer</h1>
+      <p class="text-gray-600 mb-4">Versi siap untuk Google Sites – boleh booking & hantar ke Google Sheet</p>
+      <div class="mb-4">
+        <label class="block text-sm font-medium text-gray-700 mb-1">Pilih Tarikh</label>
+        <input type="date" value="${selectedDate}" min="${selectedDate}" onchange="window.setSelectedDate(this.value)"
+               class="w-full p-2 border rounded-lg">
+      </div>
+      <div class="mb-4">
+        <label class="block text-sm font-medium text-gray-700 mb-1">Pilih Bilik</label>
+        <select onchange="window.setSelectedRoom(this.value)" class="w-full p-2 border rounded-lg">
+          <option value="Bilik PAK21" ${selectedRoom==="Bilik PAK21"?'selected':''}>Bilik PAK21</option>
+          <option value="Makmal Komputer" ${selectedRoom==="Makmal Komputer"?'selected':''}>Makmal Komputer</option>
+        </select>
+      </div>
+      <div class="mb-4">
+        <label class="block text-sm font-medium text-gray-700 mb-1">Nama</label>
+        <input type="text" id="clientName" class="w-full p-2 border rounded-lg">
+      </div>
+      <div class="mb-4">
+        <label class="block text-sm font-medium text-gray-700 mb-1">Kelas/Unit</label>
+        <input type="text" id="clientClass" class="w-full p-2 border rounded-lg">
+      </div>
+      <div class="mb-4">
+        <label class="block text-sm font-medium text-gray-700 mb-1">Tujuan</label>
+        <select id="purpose" class="w-full p-2 border rounded-lg">
+          <option value="PDP">PDP</option>
+          <option value="Mesyuarat">Mesyuarat</option>
+          <option value="Relief">Relief</option>
+          <option value="Lain-lain">Lain-lain</option>
+        </select>
+      </div>
+      <div class="mb-4">
+        <button onclick="window.handleBooking()" class="bg-green-600 text-white px-4 py-2 rounded-lg">Tempah Sekarang</button>
+      </div>
+      <div id="message" class="text-green-600 font-bold"></div>
+    </div>
+  `;
+};
 
-        window.renderUI = () => {
-            const root = document.getElementById('root');
-            if (!root) return;
-            root.className = "min-h-screen bg-gray-50 p-4 md:p-8 font-sans";
-            
-            if (view === "client") {
-                root.innerHTML = renderClientView();
-            } else if (view === "admin-login") {
-                root.innerHTML = renderAdminLogin();
-            } else if (view === "admin-dashboard") {
-                root.innerHTML = renderAdminDashboard();
-            } else if (view === "success") {
-                root.innerHTML = renderSuccessMessage();
-            }
+window.setSelectedDate = (d) => { selectedDate = d; renderUI(); };
+window.setSelectedRoom = (r) => { selectedRoom = r; renderUI(); };
 
-            if (typeof lucide !== 'undefined') {
-                lucide.createIcons();
-            }
-        };
+window.handleBooking = async () => {
+  const name = document.getElementById("clientName").value.trim();
+  const className = document.getElementById("clientClass").value.trim();
+  const purpose = document.getElementById("purpose").value;
+  if (!name || !className) { alert("Sila lengkapkan maklumat!"); return; }
 
-        const isDateFull = (date, room) => {
-            const bookedForDay = bookings.filter(b => b.date === date && b.room === room);
-            const totalBookedSlots = bookedForDay.reduce((acc, curr) => acc + curr.slots.length, 0);
-            return totalBookedSlots >= TOTAL_DAILY_SLOTS;
-        };
+  const bookingData = { date: selectedDate, room: selectedRoom, name, className, purpose, slots: ["–"] };
 
-        const renderClientView = () => {
-            const dateFull = isDateFull(selectedDate, selectedRoom);
-            
-            return `
-                <div class="max-w-4xl mx-auto bg-white rounded-2xl shadow-xl overflow-hidden">
-                    <div class="bg-blue-600 p-6 text-white flex justify-between items-center">
-                        <div>
-                            <h1 class="text-2xl font-bold">Sistem Tempahan Bilik (GMT+8)</h1>
-                            <p class="text-blue-100">Bilik PAK21 & Makmal Komputer</p>
-                        </div>
-                        <button onclick="window.setView('admin-login')" class="bg-blue-700 hover:bg-blue-800 px-4 py-2 rounded-lg text-sm transition">
-                            Admin
-                        </button>
-                    </div>
+  try {
+    await fetch(SCRIPT_URL, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(bookingData)
+    });
+    document.getElementById("message").innerText = "Tempahan berjaya dihantar ke Google Sheet!";
+  } catch(err) {
+    document.getElementById("message").innerText = "Ralat: tidak dapat hantar tempahan.";
+  }
+};
 
-                    <div class="p-6 grid grid-cols-1 md:grid-cols-2 gap-8">
-                        <div class="space-y-6">
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-2">Pilih Lokasi</label>
-                                <select onchange="window.setSelectedRoom(this.value)" class="w-full p-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
-                                    <option value="Bilik PAK21" ${selectedRoom === 'Bilik PAK21' ? 'selected' : ''}>Bilik PAK21</option>
-                                    <option value="Makmal Komputer" ${selectedRoom === 'Makmal Komputer' ? 'selected' : ''}>Makmal Komputer</option>
-                                </select>
-                            </div>
+window.addEventListener("DOMContentLoaded", () => { renderUI(); });
+</script>
 
-                            <div>
-                                <label class="block text-sm font-medium text-gray-700 mb-2">Pilih Tarikh</label>
-                                <input type="date" value="${selectedDate}" min="${getMYDate()}" 
-                                    onchange="window.setSelectedDate(this.value)"
-                                    class="w-full p-3 border rounded-xl focus:ring-2 focus:ring-blue-500 outline-none ${dateFull ? 'border-red-500 bg-red-50 text-red-600' : 'border-gray-300'}">
-                                
-                                ${dateFull ? `<p class="text-red-500 text-xs mt-2 font-bold animate-pulse">Tarikh ini telah penuh!</p>` : ''}
-                                
-                                <div class="mt-4 grid grid-cols-2 gap-2 text-[10px] uppercase font-bold tracking-wider">
-                                    <div class="flex items-center gap-2 p-2 bg-green-50 text-green-700 rounded-lg"><div class="w-2 h-2 bg-green-500 rounded-full"></div> Slot Tersedia</div>
-                                    <div class="flex items-center gap-2 p-2 bg-red-50 text-red-700 rounded-lg"><div class="w-2 h-2 bg-red-500 rounded-full"></div> Slot Penuh</div>
-                                </div>
-                            </div>
-
-                            <div class="bg-gray-50 p-4 rounded-xl space-y-3 border border-gray-200">
-                                <h3 class="font-bold text-gray-800 text-sm">Maklumat Peribadi</h3>
-                                <input type="text" id="clientName" placeholder="Nama Penuh" class="w-full p-2 text-sm border rounded-lg focus:ring-2 focus:ring-blue-400 outline-none">
-                                <input type="text" id="clientClass" placeholder="Kelas / Unit" class="w-full p-2 text-sm border rounded-lg focus:ring-2 focus:ring-blue-400 outline-none">
-                                <select id="purpose" class="w-full p-2 text-sm border rounded-lg focus:ring-2 focus:ring-blue-400 outline-none">
-                                    <option value="PDP">PDP</option>
-                                    <option value="Mesyuarat">Mesyuarat</option>
-                                    <option value="Relief">Relief</option>
-                                    <option value="Lain-lain">Lain-lain</option>
-                                </select>
-                            </div>
-                        </div>
-
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-2">Pilih Slot (30 Minit)</label>
-                            <div class="grid grid-cols-2 gap-2 max-h-[380px] overflow-y-auto pr-2 border-l pl-4">
-                                ${generateTimeSlots()}
-                            </div>
-                            <button id="submitBtn" 
-                                onclick="window.handleBooking()" 
-                                ${dateFull ? 'disabled' : ''}
-                                class="w-full mt-6 ${dateFull ? 'bg-gray-400 cursor-not-allowed' : 'bg-green-600 hover:bg-green-700'} text-white font-bold py-3 rounded-xl transition shadow-lg">
-                                ${dateFull ? 'Tarikh Penuh' : 'Tempah Sekarang'}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            `;
-        };
-
-        const generateTimeSlots = () => {
-            const slots = [];
-            let start = 7.5; // 7:30 AM
-            const end = 22.5; // Up to 10:00 PM slot (starts at 10, ends at 10.30)
-
-            while (start < 22.5) {
-                const hour = Math.floor(start);
-                const minutes = (start % 1) === 0 ? "00" : "30";
-                const ampm = hour >= 12 ? 'PM' : 'AM';
-                const displayHour = hour > 12 ? hour - 12 : (hour === 0 ? 12 : hour);
-                const displayTime = `${displayHour}:${minutes} ${ampm}`;
-                
-                const isBooked = bookings.some(b => b.date === selectedDate && b.room === selectedRoom && b.slots.includes(displayTime));
-                
-                slots.push(`
-                    <label class="flex items-center p-2 rounded-lg border cursor-pointer transition select-none ${isBooked ? 'bg-red-50 border-red-200 cursor-not-allowed opacity-60' : 'bg-green-50 border-green-200 hover:bg-green-100'}">
-                        <input type="checkbox" name="slot" value="${displayTime}" class="mr-2 h-4 w-4 text-blue-600 rounded" ${isBooked ? 'disabled' : ''}>
-                        <span class="text-[11px] font-bold ${isBooked ? 'text-red-700' : 'text-green-700'}">${displayTime}</span>
-                    </label>
-                `);
-                start += 0.5;
-            }
-            return slots.join('');
-        };
-
-        const renderAdminLogin = () => `
-            <div class="max-w-md mx-auto mt-20 bg-white p-8 rounded-2xl shadow-xl border-t-4 border-blue-600">
-                <h2 class="text-2xl font-bold mb-6 text-center text-gray-800">Log Masuk Admin</h2>
-                <div class="space-y-4">
-                    <input type="text" id="adminId" placeholder="ID Admin" class="w-full p-3 border rounded-xl outline-none focus:ring-2 focus:ring-blue-500">
-                    <input type="password" id="adminPass" placeholder="Kata Laluan" class="w-full p-3 border rounded-xl outline-none focus:ring-2 focus:ring-blue-500">
-                    <button onclick="window.handleAdminLogin()" class="w-full bg-blue-600 text-white p-3 rounded-xl font-bold hover:bg-blue-700 transition">Masuk</button>
-                    <button onclick="window.setView('client')" class="w-full text-gray-400 text-sm hover:underline">Kembali ke Utama</button>
-                </div>
-            </div>
-        `;
-
-        const renderAdminDashboard = () => `
-            <div class="max-w-6xl mx-auto bg-white rounded-2xl shadow-xl overflow-hidden">
-                <div class="bg-gray-800 p-6 text-white flex justify-between items-center">
-                    <div>
-                        <h1 class="text-xl font-bold">Dashboard Pengurusan</h1>
-                        <p class="text-xs text-gray-400">Semua rekod tempahan semasa</p>
-                    </div>
-                    <button onclick="window.setView('client')" class="bg-red-600 px-4 py-2 rounded-lg transition hover:bg-red-700 text-sm">Log Keluar</button>
-                </div>
-                <div class="p-6">
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-left">
-                            <thead class="bg-gray-100 text-gray-600 uppercase text-[10px] font-black">
-                                <tr>
-                                    <th class="p-4">Tarikh</th>
-                                    <th class="p-4">Bilik</th>
-                                    <th class="p-4">Nama</th>
-                                    <th class="p-4">Kelas</th>
-                                    <th class="p-4">Tujuan</th>
-                                    <th class="p-4">Slot</th>
-                                    <th class="p-4">Aksi</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                ${bookings.sort((a,b) => new Date(b.date) - new Date(a.date)).map(b => `
-                                    <tr class="border-b hover:bg-gray-50 text-xs">
-                                        <td class="p-4 font-mono">${b.date}</td>
-                                        <td class="p-4"><span class="font-bold text-blue-600 bg-blue-50 px-2 py-1 rounded">${b.room}</span></td>
-                                        <td class="p-4 font-semibold">${b.name}</td>
-                                        <td class="p-4 text-gray-500">${b.className}</td>
-                                        <td class="p-4"><span class="px-2 py-1 bg-yellow-100 text-yellow-800 rounded text-[10px] font-bold">${b.purpose}</span></td>
-                                        <td class="p-4 text-[10px] leading-tight max-w-[200px] text-gray-400 font-mono">${b.slots.join(', ')}</td>
-                                        <td class="p-4">
-                                            <button onclick="window.handleDelete('${b.id}')" class="text-red-500 hover:text-red-700 p-2 rounded-full hover:bg-red-50 transition">
-                                                <i data-lucide="trash-2" class="w-4 h-4"></i>
-                                            </button>
-                                        </td>
-                                    </tr>
-                                `).join('')}
-                            </tbody>
-                        </table>
-                        ${bookings.length === 0 ? '<div class="text-center py-20 text-gray-400 italic">Tiada data tempahan dalam sistem.</div>' : ''}
-                    </div>
-                </div>
-            </div>
-        `;
-
-        const renderSuccessMessage = () => {
-            const lastBooking = window.lastBookingDetails;
-            return `
-                <div class="max-w-md mx-auto mt-10 bg-white p-8 rounded-3xl shadow-2xl text-center border-t-8 border-green-500 scale-in">
-                    <div class="mb-4 text-green-500 flex justify-center">
-                         <div class="bg-green-100 p-4 rounded-full">
-                            <i data-lucide="check-circle" class="w-16 h-16"></i>
-                         </div>
-                    </div>
-                    <h2 class="text-2xl font-black text-gray-800 mb-2">BERJAYA!</h2>
-                    <p class="text-gray-500 mb-6 text-sm">Rekod telah disimpan di Cloud & Google Sheets.</p>
-                    <div class="bg-blue-50 p-5 rounded-2xl text-left mb-6 space-y-2 border border-blue-100 text-xs">
-                        <div class="flex justify-between border-b border-blue-100 pb-2"><strong>Bilik</strong> <span class="text-blue-700 font-bold">${lastBooking.room}</span></div>
-                        <div class="flex justify-between border-b border-blue-100 pb-2"><strong>Tarikh</strong> <span>${lastBooking.date}</span></div>
-                        <div class="flex justify-between border-b border-blue-100 pb-2"><strong>Nama</strong> <span>${lastBooking.name}</span></div>
-                        <div class="pt-2"><strong>Slot Terpilih:</strong> <p class="text-gray-500 mt-1">${lastBooking.slots.join(', ')}</p></div>
-                    </div>
-                    <button onclick="window.setView('client')" class="w-full bg-blue-600 text-white p-4 rounded-2xl font-bold shadow-lg hover:bg-blue-700 transition transform active:scale-95">Kembali Utama</button>
-                </div>
-            `;
-        }
-
-        window.setView = (v) => { view = v; renderUI(); };
-        window.setSelectedDate = (d) => { selectedDate = d; renderUI(); };
-        window.setSelectedRoom = (r) => { selectedRoom = r; renderUI(); };
-
-        window.handleBooking = async () => {
-            if (!user) return;
-            
-            const name = document.getElementById('clientName').value.trim();
-            const className = document.getElementById('clientClass').value.trim();
-            const purpose = document.getElementById('purpose').value;
-            const selectedSlots = Array.from(document.querySelectorAll('input[name="slot"]:checked')).map(cb => cb.value);
-
-            if (!name || !className || selectedSlots.length === 0) {
-                alert("Sila lengkapkan maklumat dan pilih slot masa!");
-                return;
-            }
-
-            const btn = document.getElementById('submitBtn');
-            btn.disabled = true;
-            btn.innerHTML = `<span class="flex items-center justify-center gap-2"><div class="w-4 h-4 border-2 border-white border-t-transparent animate-spin rounded-full"></div> Sila Tunggu...</span>`;
-
-            const newBooking = {
-                room: selectedRoom,
-                date: selectedDate,
-                name: name,
-                className: className,
-                purpose: purpose,
-                slots: selectedSlots,
-                timestamp: new Date().toISOString()
-            };
-
-            try {
-                await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'bookings'), newBooking);
-                
-                if (SCRIPT_URL) {
-                    try {
-                        await fetch(SCRIPT_URL, {
-                            method: 'POST',
-                            mode: 'no-cors', 
-                            cache: 'no-cache',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify(newBooking)
-                        });
-                    } catch (err) {
-                        console.error("GSheet Fail:", err);
-                    }
-                }
-
-                window.lastBookingDetails = newBooking;
-                view = "success";
-                renderUI();
-            } catch (error) {
-                alert("Ralat Cloud: " + error.message);
-            } finally {
-                if (btn) btn.disabled = false;
-            }
-        };
-
-        window.handleAdminLogin = () => {
-            const id = document.getElementById('adminId').value;
-            const pass = document.getElementById('adminPass').value;
-            if (id === 'admin' && pass === 'admin123') {
-                view = "admin-dashboard";
-                renderUI();
-            } else {
-                alert("ID atau Kata Laluan Salah!");
-            }
-        };
-
-        window.handleDelete = async (id) => {
-            if (!user) return;
-            if (confirm("Hapus rekod tempahan ini?")) {
-                try {
-                    await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'bookings', id));
-                } catch (e) {
-                    alert("Gagal hapus data.");
-                }
-            }
-        };
-
-        window.addEventListener('DOMContentLoaded', () => {
-            initAuth();
-            renderUI();
-        });
-
-    </script>
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap');
-        body { font-family: 'Plus Jakarta Sans', sans-serif; }
-        ::-webkit-scrollbar { width: 5px; }
-        ::-webkit-scrollbar-track { background: #f1f1f1; }
-        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
-        
-        .scale-in { animation: scaleIn 0.3s ease-out; }
-        @keyframes scaleIn {
-            from { transform: scale(0.9); opacity: 0; }
-            to { transform: scale(1); opacity: 1; }
-        }
-    </style>
+<style>
+body { font-family: 'Plus Jakarta Sans', sans-serif; }
+</style>
 </head>
 <body class="bg-slate-50">
-    <div id="root"></div>
+<div id="root"></div>
 </body>
 </html>
